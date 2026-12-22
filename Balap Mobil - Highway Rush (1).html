@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Balap Mobil: Highway Rush</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        /* Kustomisasi gaya arcade untuk game balap mobil */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #090d16;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            color: #f8fafc;
+        }
+        .font-racing {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Animasi kilau & efek tombol arcade */
+        .arcade-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4), 0 0 20px rgba(59, 130, 246, 0.4);
+        }
+        .arcade-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+        }
+        .car-card {
+            transition: all 0.2s ease;
+        }
+        .car-card.selected {
+            border-color: #38bdf8;
+            background: linear-gradient(145deg, rgba(30, 58, 138, 0.6), rgba(15, 23, 42, 0.9));
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+            transform: translateY(-2px);
+        }
+        .touch-control-btn {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(148, 163, 184, 0.35);
+            transition: transform 0.08s ease, background-color 0.08s ease;
+        }
+        .touch-control-btn:active, .touch-control-btn.active {
+            background: rgba(56, 189, 248, 0.45);
+            border-color: #38bdf8;
+            transform: scale(0.94);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.75; transform: scale(1.04); }
+        }
+        .animate-pulse-glow {
+            animation: pulseGlow 1.5s infinite ease-in-out;
+        }
+        @keyframes jumpscareShake {
+            0% { transform: scale(1.05) translate(0, 0) rotate(0deg); }
+            15% { transform: scale(1.18) translate(-14px, 10px) rotate(-2deg); }
+            30% { transform: scale(1.22) translate(14px, -12px) rotate(2deg); }
+            45% { transform: scale(1.16) translate(-10px, -8px) rotate(-1.5deg); }
+            60% { transform: scale(1.24) translate(12px, 12px) rotate(1.5deg); }
+            75% { transform: scale(1.15) translate(-8px, 6px) rotate(-1deg); }
+            100% { transform: scale(1.2) translate(0, 0) rotate(0deg); }
+        }
+        .animate-jumpscare {
+            animation: jumpscareShake 0.14s infinite linear;
+        }
+        /* Custom scrollbar untuk toko mobil */
+        .shop-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .shop-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .shop-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.4);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center bg-slate-950">
+
+    <!-- Kontainer Utama Game -->
+    <div id="gameContainer" class="relative w-full h-full max-w-2xl mx-auto bg-slate-900 shadow-2xl overflow-hidden border-x border-slate-800">
+        
+        <!-- Kanvas Render Utama -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD (Heads-Up Display) Saat Bermain -->
+        <div id="hudLayer" class="hidden absolute inset-0 pointer-events-none flex flex-col justify-between p-3 sm:p-5 z-10">
+            <!-- Baris Atas HUD -->
+            <div class="flex items-start justify-between gap-2">
+                <!-- Skor, Koin & Rekor -->
+                <div class="bg-slate-950/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-lg">
+                    <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">Skor</div>
+                    <div id="scoreDisplay" class="font-racing text-2xl sm:text-3xl font-bold text-white leading-none">0</div>
+                    <div class="flex items-center gap-3 mt-1.5 text-[11px] font-bold">
+                        <span class="text-amber-400 flex items-center gap-1">🏆 <span id="hudHighScore">0</span></span>
+                        <span class="text-yellow-300 flex items-center gap-1">🪙 <span id="hudCoins">0</span></span>
+                    </div>
+                </div>
+
+                <!-- Notifikasi Near-Miss / Hindari Hewan Tengah -->
+                <div id="comboBanner" class="opacity-0 transition-opacity duration-200 bg-gradient-to-r from-amber-500/95 to-orange-600/95 text-white px-3.5 py-1.5 rounded-full shadow-lg border border-amber-300/60 text-center">
+                    <div id="comboTitle" class="font-racing text-xs sm:text-sm font-bold italic tracking-wide">NYARIS! +150</div>
+                </div>
+
+                <!-- Kecepatan, Nyawa & Tombol Audio -->
+                <div class="flex flex-col items-end gap-2">
+                    <div class="flex items-center gap-2">
+                        <!-- Status Tameng / Nyawa -->
+                        <div class="bg-slate-950/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-2 flex items-center gap-1.5 shadow-lg">
+                            <span id="healthIcons" class="text-sm sm:text-base tracking-widest">❤️❤️❤️</span>
+                        </div>
+                        <!-- Tombol Mute Suara -->
+                        <button id="muteBtn" class="pointer-events-auto bg-slate-950/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/70 rounded-xl p-2.5 text-slate-200 shadow-lg transition" aria-label="Suara">
+                            <span id="muteIcon">🔊</span>
+                        </button>
+                    </div>
+
+                    <!-- Speedometer & Bar Nitro -->
+                    <div class="bg-slate-950/80 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-lg min-w-[115px] sm:min-w-[135px]">
+                        <div class="flex items-baseline justify-end gap-1">
+                            <span id="speedDisplay" class="font-racing text-xl sm:text-2xl font-bold text-sky-400">120</span>
+                            <span class="text-[10px] font-bold text-slate-400">KM/J</span>
+                        </div>
+                        <!-- Bar Nitro -->
+                        <div class="mt-1.5">
+                            <div class="flex justify-between text-[9px] font-bold uppercase tracking-wider mb-0.5">
+                                <span class="text-cyan-400">NITRO</span>
+                                <span id="nitroPercent" class="text-slate-300">100%</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                                <div id="nitroBar" class="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-indigo-400 transition-all duration-75" style="width: 100%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kontrol Layar Sentuh (Mobile / Tablet) -->
+            <div id="touchControls" class="pointer-events-auto flex items-end justify-between pb-2 sm:pb-4 gap-3">
+                <div class="flex gap-3">
+                    <button id="btnLeft" class="touch-control-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white shadow-xl" aria-label="Belok Kiri">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <button id="btnRight" class="touch-control-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-white shadow-xl" aria-label="Belok Kanan">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+
+                <button id="btnNitro" class="touch-control-btn px-5 h-16 sm:h-20 rounded-2xl flex flex-col items-center justify-center text-cyan-300 border-cyan-500/50 shadow-xl" aria-label="Aktifkan Nitro">
+                    <span class="text-xl sm:text-2xl">🔥</span>
+                    <span class="font-racing text-xs font-bold tracking-wider uppercase">NITRO</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Layar Awal (Start Screen) -->
+        <div id="startScreen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-between p-5 sm:p-7 z-20 overflow-y-auto">
+            <!-- Baris Atas: Saldo Koin & Tombol Info Update -->
+            <div class="w-full max-w-md flex items-center justify-between">
+                <button id="openUpdateBtn" class="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-sky-300 flex items-center gap-1.5 transition cursor-pointer">
+                    <span>📢</span> <span>Info Update v2.0</span>
+                </button>
+                <div class="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300 font-racing font-bold text-sm flex items-center gap-1.5 shadow">
+                    <span>🪙</span> <span id="startTotalCoins">0</span> <span>Koin</span>
+                </div>
+            </div>
+
+            <!-- Header Judul -->
+            <div class="text-center my-2">
+                <div class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-bold tracking-widest uppercase mb-1.5">
+                    Monster & Supercar Edition
+                </div>
+                <h1 class="font-racing text-4xl sm:text-6xl font-bold italic tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-white to-amber-400 drop-shadow">
+                    BALAP MOBIL
+                </h1>
+                <p class="text-slate-400 text-xs sm:text-sm mt-1">Waspada Godzilla, King Kong, Gajah & Monyet menyeberang jalan!</p>
+            </div>
+
+            <!-- Preview Mobil Terpilih Saat Ini -->
+            <div class="w-full max-w-md bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4 my-2 shadow-xl">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Mobil Dipakai</div>
+                        <div id="equippedCarName" class="font-racing text-xl sm:text-2xl font-bold text-white">Veloce GT</div>
+                        <div id="equippedCarTag" class="text-xs text-sky-400 font-medium">Seimbang • Starter</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Rekor Terbaik</div>
+                        <div class="font-racing text-xl font-bold text-amber-400">🏆 <span id="startHighScore">0</span></div>
+                    </div>
+                </div>
+
+                <!-- Statistik Mobil Dipakai -->
+                <div class="grid grid-cols-3 gap-2.5 text-[11px] bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-1"><span>Kecepatan</span><span id="statSpeedText" class="text-sky-300 font-bold">80%</span></div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full"><div id="statSpeedBar" class="h-full bg-sky-400 rounded-full transition-all" style="width: 80%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-1"><span>Kelincahan</span><span id="statHandlingText" class="text-emerald-300 font-bold">82%</span></div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full"><div id="statHandlingBar" class="h-full bg-emerald-400 rounded-full transition-all" style="width: 82%"></div></div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-slate-400 mb-1"><span>Nitro</span><span id="statNitroText" class="text-amber-300 font-bold">75%</span></div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full"><div id="statNitroBar" class="h-full bg-amber-400 rounded-full transition-all" style="width: 75%"></div></div>
+                    </div>
+                </div>
+
+                <button id="openShopBtn" class="mt-3 w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-400/50 text-amber-300 font-racing font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition cursor-pointer">
+                    <span>🏎️</span> <span>BUKA TOKO MOBIL & GARASI</span>
+                </button>
+            </div>
+
+            <!-- Panduan Singkat & Tombol Mulai -->
+            <div class="w-full max-w-md space-y-3 mb-1">
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 grid grid-cols-2 gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-slate-800 px-2 py-0.5 rounded font-mono text-sky-400 font-bold">◀ ▶ / A D</span>
+                        <span>Belok Kiri/Kanan</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="bg-slate-800 px-2 py-0.5 rounded font-mono text-amber-400 font-bold">SPASI</span>
+                        <span>Aktifkan Nitro</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span>🦖🦍🐘🐒</span>
+                        <span>Hindari = +15 Koin!</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span>💀</span>
+                        <span>Tabrak = Jumpscare!</span>
+                    </div>
+                </div>
+
+                <button id="startBtn" class="arcade-btn w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-racing text-xl sm:text-2xl font-bold tracking-wider uppercase cursor-pointer">
+                    MULAI BALAPAN 🏁
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal Toko Mobil (Shop / Garasi) -->
+        <div id="shopModal" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-lg flex flex-col p-4 sm:p-6 z-30">
+            <div class="w-full max-w-lg mx-auto flex flex-col h-full">
+                <!-- Header Toko -->
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                    <div>
+                        <h2 class="font-racing text-2xl sm:text-3xl font-bold text-white flex items-center gap-2">
+                            <span>🏎️</span> TOKO MOBIL
+                        </h2>
+                        <p class="text-xs text-slate-400">Kumpulkan koin di jalan & beli mobil impianmu!</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 font-racing font-bold text-sm flex items-center gap-1.5">
+                            <span>🪙</span> <span id="shopCoinBalance">0</span>
+                        </div>
+                        <button id="closeShopBtn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer" aria-label="Tutup Toko">
+                            ✕
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Notifikasi Pesan Toko (Pengganti alert) -->
+                <div id="shopToast" class="hidden mt-2.5 px-3.5 py-2 rounded-xl text-xs font-bold text-center transition-all"></div>
+
+                <!-- Daftar Mobil di Toko -->
+                <div id="shopCarList" class="shop-scroll flex-1 overflow-y-auto space-y-3 my-3 pr-1">
+                    <!-- Diisi secara dinamis lewat JavaScript -->
+                </div>
+
+                <button id="backFromShopBtn" class="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-racing font-bold text-base tracking-wider uppercase transition cursor-pointer">
+                    KEMBALI KE MENU
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal Notifikasi Update Terbaru (Muncul saat pertama kali masuk web) -->
+        <div id="updateModal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-5 z-40">
+            <div class="w-full max-w-md bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-sky-500/50 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-bold uppercase tracking-wider mb-3">
+                    <span>✨</span> UPDATE TERBARU v2.0
+                </div>
+                <h2 class="font-racing text-2xl sm:text-3xl font-bold text-white leading-tight">
+                    APA YANG BARU DI HIGHWAY RUSH?
+                </h2>
+                <p class="text-xs text-slate-400 mt-1 mb-4">Pembaruan besar telah hadir! Simak fitur-fitur barunya:</p>
+
+                <div class="space-y-3 text-xs sm:text-sm text-slate-200 mb-6">
+                    <div class="flex items-start gap-3 bg-slate-900/90 border border-slate-800 p-3 rounded-2xl">
+                        <span class="text-2xl">🏎️</span>
+                        <div>
+                            <div class="font-bold text-amber-300">Toko Mobil & Garasi Baru!</div>
+                            <div class="text-slate-400 text-xs mt-0.5">Kumpulkan koin dari balapan untuk membeli 4 mobil super keren (harga 100 – 200 koin).</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-start gap-3 bg-slate-900/90 border border-slate-800 p-3 rounded-2xl">
+                        <span class="text-2xl">🦖</span>
+                        <div>
+                            <div class="font-bold text-rose-400">Monster & Hewan Menyeberang Tiba-Tiba!</div>
+                            <div class="text-slate-400 text-xs mt-0.5">Hati-hati terhadap <b>Godzilla, King Kong, Gajah, dan Monyet</b> yang tiba-tiba melintas di jalan tol!</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-start gap-3 bg-slate-900/90 border border-slate-800 p-3 rounded-2xl">
+                        <span class="text-2xl">🪙</span>
+                        <div>
+                            <div class="font-bold text-emerald-400">Bonus +15 Koin & Efek Jumpscare!</div>
+                            <div class="text-slate-400 text-xs mt-0.5">Berhasil menghindari hewan = <b>+15 Koin</b> instan! Tapi jika menabraknya... siap-siap kena <b>Jumpscare</b>!</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="closeUpdateModalBtn" class="arcade-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-racing text-lg font-bold tracking-wider uppercase cursor-pointer">
+                    MENGERTI & GAS MAIN! 🚀
+                </button>
+            </div>
+        </div>
+
+        <!-- Layar Jumpscare Full 1 Layar -->
+        <div id="jumpscareOverlay" class="hidden fixed inset-0 w-screen h-screen bg-black z-50 flex flex-col items-center justify-center overflow-hidden">
+            <canvas id="jumpscareCanvas" class="w-full h-full object-cover animate-jumpscare"></canvas>
+            <div class="absolute bottom-10 inset-x-0 text-center pointer-events-none px-4">
+                <div id="jumpscareLabel" class="inline-block bg-red-600/90 border-2 border-red-300 text-white font-racing text-2xl sm:text-4xl font-bold px-6 py-2 rounded-2xl shadow-2xl uppercase tracking-widest animate-bounce">
+                    KAMU MENABRAK GODZILLA!
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Game Over -->
+        <div id="gameOverScreen" class="hidden absolute inset-0 bg-slate-950/88 backdrop-blur-md flex flex-col items-center justify-center p-6 z-30">
+            <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-6 text-center shadow-2xl">
+                <div id="gameOverEmoji" class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 text-3xl mb-3">
+                    💥
+                </div>
+                <h2 id="gameOverTitle" class="font-racing text-3xl sm:text-4xl font-bold text-white tracking-wide uppercase">TABRAKAN!</h2>
+                <p id="gameOverReason" class="text-xs text-rose-300 mt-1">Mobilmu hancur di jalan tol.</p>
+                <p id="newRecordBadge" class="hidden mt-2 inline-block px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 text-xs font-bold animate-pulse-glow">
+                    🎉 REKOR BARU TERCAPAI!
+                </p>
+
+                <div class="grid grid-cols-2 gap-3 my-4">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-xs text-slate-400">Skor Akhir</div>
+                        <div id="finalScore" class="font-racing text-2xl font-bold text-white mt-0.5">0</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-xs text-slate-400">Rekor Terbaik</div>
+                        <div id="finalHighScore" class="font-racing text-2xl font-bold text-amber-400 mt-0.5">0</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-xs text-slate-400">Koin Didapat</div>
+                        <div id="finalCoins" class="font-racing text-xl font-bold text-emerald-400 mt-0.5">+0</div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-xs text-slate-400">Total Saldo Koin</div>
+                        <div id="finalTotalCoins" class="font-racing text-xl font-bold text-yellow-300 mt-0.5">🪙 0</div>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <button id="restartBtn" class="arcade-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-racing text-xl font-bold tracking-wider uppercase cursor-pointer">
+                        MAIN LAGI 🔄
+                    </button>
+                    <button id="goToShopBtn" class="w-full py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-racing font-bold text-sm tracking-wide transition cursor-pointer">
+                        🏎️ BELI MOBIL DI TOKO
+                    </button>
+                    <button id="changeCarBtn" class="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition cursor-pointer">
+                        Menu Utama
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * SISTEM AUDIO SINTETIS (WEB AUDIO API)
+         * Menghasilkan efek suara mesin, koin, nitro, near-miss, tabrakan, dan raungan jumpscare.
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.engineOsc = null;
+                this.engineGain = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.engineGain) {
+                    this.engineGain.gain.setTargetAtTime(this.muted ? 0 : 0.04, this.ctx.currentTime, 0.05);
+                }
+                return this.muted;
+            }
+
+            startEngine() {
+                this.init();
+                this.stopEngine();
+                if (this.muted) return;
+
+                try {
+                    this.engineOsc = this.ctx.createOscillator();
+                    this.engineGain = this.ctx.createGain();
+                    const filter = this.ctx.createBiquadFilter();
+
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.value = 55;
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 180;
+
+                    this.engineGain.gain.value = 0.035;
+
+                    this.engineOsc.connect(filter);
+                    filter.connect(this.engineGain);
+                    this.engineGain.connect(this.ctx.destination);
+                    this.engineOsc.start();
+                } catch (e) {}
+            }
+
+            updateEnginePitch(speedRatio, isNitro) {
+                if (!this.engineOsc || !this.ctx || this.muted) return;
+                const baseFreq = 50 + speedRatio * 75 + (isNitro ? 35 : 0);
+                this.engineOsc.frequency.setTargetAtTime(baseFreq, this.ctx.currentTime, 0.08);
+            }
+
+            stopEngine() {
+                if (this.engineOsc) {
+                    try {
+                        this.engineOsc.stop();
+                        this.engineOsc.disconnect();
+                    } catch (e) {}
+                    this.engineOsc = null;
+                }
+            }
+
+            playCoin() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(987.77, now); // B5
+                osc.frequency.setValueAtTime(1318.51, now + 0.07); // E6
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            playNitroPickup() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(900, now + 0.25);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playNearMiss() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.18);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            }
+
+            playAnimalDodge() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+                    gain.gain.setValueAtTime(0.14, now + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.06);
+                    osc.stop(now + idx * 0.06 + 0.25);
+                });
+            }
+
+            playJumpscareRoar(animalType) {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const duration = 1.45;
+
+                // Oscillator 1: Raungan bass berat & terdistorsi
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                if (animalType === 'MONYET') {
+                    osc1.type = 'sawtooth';
+                    osc2.type = 'square';
+                    osc1.frequency.setValueAtTime(680, now);
+                    osc1.frequency.exponentialRampToValueAtTime(1150, now + 0.2);
+                    osc1.frequency.exponentialRampToValueAtTime(420, now + duration);
+                    osc2.frequency.setValueAtTime(710, now);
+                    osc2.frequency.linearRampToValueAtTime(980, now + 0.4);
+                } else if (animalType === 'GAJAH') {
+                    osc1.type = 'sawtooth';
+                    osc2.type = 'triangle';
+                    osc1.frequency.setValueAtTime(240, now);
+                    osc1.frequency.exponentialRampToValueAtTime(620, now + 0.35);
+                    osc1.frequency.exponentialRampToValueAtTime(140, now + duration);
+                    osc2.frequency.setValueAtTime(120, now);
+                } else {
+                    // Godzilla & King Kong: Raungan monster raksasa
+                    osc1.type = 'sawtooth';
+                    osc2.type = 'square';
+                    osc1.frequency.setValueAtTime(155, now);
+                    osc1.frequency.linearRampToValueAtTime(95, now + 0.4);
+                    osc1.frequency.exponentialRampToValueAtTime(42, now + duration);
+
+                    osc2.frequency.setValueAtTime(148, now);
+                    osc2.frequency.exponentialRampToValueAtTime(38, now + duration);
+                }
+
+                gain.gain.setValueAtTime(0.42, now);
+                gain.gain.setValueAtTime(0.38, now + 0.8);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + duration);
+                osc2.stop(now + duration);
+            }
+
+            playCrash() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const bufferSize = this.ctx.sampleRate * 0.45;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(600, now);
+                filter.frequency.exponentialRampToValueAtTime(80, now + 0.45);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+        }
+
+        /**
+         * KONFIGURASI MOBIL (TOKO & GARASI) & HEWAN MENYEBERANG
+         */
+        const CAR_MODELS = [
+            {
+                id: 'veloce',
+                name: 'Veloce GT',
+                tag: 'Seimbang • Starter',
+                price: 0,
+                primaryColor: '#ef4444',
+                secondaryColor: '#991b1b',
+                stripeColor: '#ffffff',
+                neonGlow: null,
+                baseSpeed: 540,
+                handling: 470,
+                nitroDrain: 38,
+                stats: { speed: 75, handling: 80, nitro: 70 }
+            },
+            {
+                id: 'apex',
+                name: 'Apex Drift',
+                tag: 'Kelincahan Ekstrem',
+                price: 100,
+                primaryColor: '#10b981',
+                secondaryColor: '#065f46',
+                stripeColor: '#a7f3d0',
+                neonGlow: '#34d399',
+                baseSpeed: 575,
+                handling: 595,
+                nitroDrain: 34,
+                stats: { speed: 82, handling: 98, nitro: 78 }
+            },
+            {
+                id: 'solaris',
+                name: 'Solaris V12',
+                tag: 'Supercar Mesin V12',
+                price: 135,
+                primaryColor: '#f59e0b',
+                secondaryColor: '#b45309',
+                stripeColor: '#1e293b',
+                neonGlow: '#fbbf24',
+                baseSpeed: 625,
+                handling: 510,
+                nitroDrain: 31,
+                stats: { speed: 92, handling: 85, nitro: 84 }
+            },
+            {
+                id: 'phantom',
+                name: 'Phantom Hyperion',
+                tag: 'Hypercar Aerodinamis',
+                price: 170,
+                primaryColor: '#8b5cf6',
+                secondaryColor: '#4c1d95',
+                stripeColor: '#38bdf8',
+                neonGlow: '#a78bfa',
+                baseSpeed: 660,
+                handling: 560,
+                nitroDrain: 27,
+                stats: { speed: 96, handling: 92, nitro: 92 }
+            },
+            {
+                id: 'cybertitan',
+                name: 'Cyber Titan X',
+                tag: 'Legenda Futuristik',
+                price: 200,
+                primaryColor: '#06b6d4',
+                secondaryColor: '#164e63',
+                stripeColor: '#f43f5e',
+                neonGlow: '#22d3ee',
+                baseSpeed: 700,
+                handling: 620,
+                nitroDrain: 23,
+                stats: { speed: 100, handling: 100, nitro: 100 }
+            }
+        ];
+
+        const CROSSING_ANIMALS = [
+            {
+                type: 'GODZILLA',
+                name: 'Godzilla',
+                emoji: '🦖',
+                width: 82,
+                height: 54,
+                speed: 145,
+                bgFlash: '#064e3b'
+            },
+            {
+                type: 'KINGKONG',
+                name: 'King Kong',
+                emoji: '🦍',
+                width: 74,
+                height: 52,
+                speed: 165,
+                bgFlash: '#451a03'
+            },
+            {
+                type: 'GAJAH',
+                name: 'Gajah',
+                emoji: '🐘',
+                width: 76,
+                height: 48,
+                speed: 140,
+                bgFlash: '#1e293b'
+            },
+            {
+                type: 'MONYET',
+                name: 'Monyet',
+                emoji: '🐒',
+                width: 52,
+                height: 38,
+                speed: 225,
+                bgFlash: '#78350f'
+            }
+        ];
+
+        const TRAFFIC_COLORS = [
+            { body: '#3b82f6', roof: '#1d4ed8', trim: '#93c5fd' }, // Biru
+            { body: '#e2e8f0', roof: '#94a3b8', trim: '#ffffff' }, // Putih Perak
+            { body: '#a855f7', roof: '#6b21a8', trim: '#d8b4fe' }, // Ungu
+            { body: '#eab308', roof: '#a16207', trim: '#fef08a' }, // Taksi Kuning
+            { body: '#64748b', roof: '#334155', trim: '#cbd5e1' }  // Abu Metalik
+        ];
+
+        // Elemen DOM
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundEngine();
+
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const hudLayer = document.getElementById('hudLayer');
+        const shopModal = document.getElementById('shopModal');
+        const updateModal = document.getElementById('updateModal');
+        const jumpscareOverlay = document.getElementById('jumpscareOverlay');
+        const jumpscareCanvas = document.getElementById('jumpscareCanvas');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const hudHighScore = document.getElementById('hudHighScore');
+        const hudCoins = document.getElementById('hudCoins');
+        const startHighScore = document.getElementById('startHighScore');
+        const startTotalCoins = document.getElementById('startTotalCoins');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const nitroBar = document.getElementById('nitroBar');
+        const nitroPercent = document.getElementById('nitroPercent');
+        const healthIcons = document.getElementById('healthIcons');
+        const comboBanner = document.getElementById('comboBanner');
+        const comboTitle = document.getElementById('comboTitle');
+
+        // State Penyimpanan Persisten (Koin, Mobil Terbeli, Mobil Dipakai, Rekor)
+        let totalCoins = parseInt(localStorage.getItem('balap_mobil_coins') || '0', 10);
+        let ownedCars = JSON.parse(localStorage.getItem('balap_mobil_owned') || '["veloce"]');
+        let equippedCarId = localStorage.getItem('balap_mobil_equipped') || 'veloce';
+        if (!ownedCars.includes(equippedCarId)) equippedCarId = 'veloce';
+
+        let selectedCarIndex = Math.max(0, CAR_MODELS.findIndex(c => c.id === equippedCarId));
+        let highScore = parseInt(localStorage.getItem('balap_mobil_highscore') || '0', 10);
+
+        function saveProgress() {
+            localStorage.setItem('balap_mobil_coins', totalCoins.toString());
+            localStorage.setItem('balap_mobil_owned', JSON.stringify(ownedCars));
+            localStorage.setItem('balap_mobil_equipped', equippedCarId);
+            localStorage.setItem('balap_mobil_highscore', highScore.toString());
+        }
+
+        function refreshHomeUI() {
+            selectedCarIndex = Math.max(0, CAR_MODELS.findIndex(c => c.id === equippedCarId));
+            const car = CAR_MODELS[selectedCarIndex];
+            startHighScore.textContent = highScore;
+            hudHighScore.textContent = highScore;
+            startTotalCoins.textContent = totalCoins;
+            hudCoins.textContent = totalCoins;
+
+            document.getElementById('equippedCarName').textContent = car.name;
+            document.getElementById('equippedCarTag').textContent = car.tag;
+            document.getElementById('statSpeedText').textContent = `${car.stats.speed}%`;
+            document.getElementById('statSpeedBar').style.width = `${car.stats.speed}%`;
+            document.getElementById('statHandlingText').textContent = `${car.stats.handling}%`;
+            document.getElementById('statHandlingBar').style.width = `${car.stats.handling}%`;
+            document.getElementById('statNitroText').textContent = `${car.stats.nitro}%`;
+            document.getElementById('statNitroBar').style.width = `${car.stats.nitro}%`;
+        }
+
+        refreshHomeUI();
+
+        // Tampilkan Notifikasi Update Terbaru saat pertama kali masuk ke web
+        const UPDATE_VERSION_KEY = 'balap_mobil_seen_update_v2';
+        if (!localStorage.getItem(UPDATE_VERSION_KEY)) {
+            updateModal.classList.remove('hidden');
+        }
+
+        document.getElementById('closeUpdateModalBtn').addEventListener('click', () => {
+            localStorage.setItem(UPDATE_VERSION_KEY, 'true');
+            updateModal.classList.add('hidden');
+        });
+
+        document.getElementById('openUpdateBtn').addEventListener('click', () => {
+            updateModal.classList.remove('hidden');
+        });
+
+        let gameState = 'START'; // 'START', 'PLAYING', 'JUMPSCARE', 'GAMEOVER'
+        let lastTime = 0;
+        let roadOffset = 0;
+        let screenShake = 0;
+
+        // Statistik Sesi
+        let score = 0;
+        let sessionCoinsEarned = 0;
+        let nearMissCount = 0;
+        let health = 3;
+        let invulnerableTimer = 0;
+        let comboTimer = 0;
+
+        // Dimensi Jalan Dinamis
+        let roadMargin = 40;
+        let roadWidth = 300;
+        let laneCount = 4;
+        let laneWidth = 75;
+
+        // Objek Pemain
+        const player = {
+            x: 0,
+            y: 0,
+            width: 44,
+            height: 82,
+            vx: 0,
+            tilt: 0,
+            nitro: 100,
+            isNitroActive: false
+        };
+
+        // Entitas Dunia
+        let trafficCars = [];
+        let crossingCreatures = [];
+        let pickups = [];
+        let particles = [];
+        let floatingTexts = [];
+        let spawnTimer = 0;
+        let creatureSpawnTimer = 4.5;
+        let pickupTimer = 1.2;
+
+        // Input Kontrol
+        const keys = {
+            left: false,
+            right: false,
+            nitro: false
+        };
+
+        /**
+         * PENYESUAIAN UKURAN KANVAS RESPONSIF
+         */
+        function resizeCanvas() {
+            const container = document.getElementById('gameContainer');
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const rect = container.getBoundingClientRect();
+
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const logicalWidth = rect.width;
+            const logicalHeight = rect.height;
+
+            // Hitung proporsi jalan agar nyaman di HP maupun Desktop
+            roadMargin = Math.max(24, logicalWidth * 0.08);
+            roadWidth = logicalWidth - roadMargin * 2;
+            laneCount = logicalWidth < 400 ? 3 : 4;
+            laneWidth = roadWidth / laneCount;
+
+            // Skala ukuran mobil mengikuti lebar lajur
+            player.width = Math.min(48, Math.max(34, laneWidth * 0.56));
+            player.height = player.width * 1.85;
+            player.y = logicalHeight - player.height - (logicalWidth < 640 ? 115 : 55);
+
+            if (gameState === 'START') {
+                player.x = logicalWidth / 2 - player.width / 2;
+            } else {
+                player.x = Math.max(roadMargin + 4, Math.min(logicalWidth - roadMargin - player.width - 4, player.x));
+            }
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * LOGIKA TOKO MOBIL (SHOP / GARASI)
+         */
+        function showShopToast(message, isSuccess = true) {
+            const toast = document.getElementById('shopToast');
+            toast.textContent = message;
+            toast.className = `mt-2.5 px-3.5 py-2 rounded-xl text-xs font-bold text-center transition-all ${
+                isSuccess
+                    ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                    : 'bg-rose-500/20 border border-rose-400/50 text-rose-300'
+            }`;
+            toast.classList.remove('hidden');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => toast.classList.add('hidden'), 2500);
+        }
+
+        function renderShop() {
+            document.getElementById('shopCoinBalance').textContent = totalCoins;
+            const listEl = document.getElementById('shopCarList');
+            listEl.innerHTML = '';
+
+            CAR_MODELS.forEach((car) => {
+                const isOwned = ownedCars.includes(car.id);
+                const isEquipped = equippedCarId === car.id;
+                const canAfford = totalCoins >= car.price;
+
+                const card = document.createElement('div');
+                card.className = `rounded-2xl p-3.5 border-2 transition-all flex items-center justify-between gap-3 ${
+                    isEquipped
+                        ? 'bg-sky-950/50 border-sky-400 shadow-lg shadow-sky-500/15'
+                        : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-3.5 flex-1 min-w-0">
+                        <!-- Visual Mini Mobil -->
+                        <div class="w-12 h-20 rounded-xl flex-shrink-0 relative flex flex-col justify-between p-1.5 shadow-lg border-2"
+                             style="background: linear-gradient(180deg, ${car.primaryColor}, ${car.secondaryColor}); border-color: ${car.neonGlow || 'rgba(255,255,255,0.25)'};">
+                            <div class="w-full h-3.5 bg-slate-950/85 rounded-sm"></div>
+                            <div class="w-1.5 h-full absolute left-1/2 -translate-x-1/2 top-0 opacity-75" style="background:${car.stripeColor}"></div>
+                            <div class="w-full h-2.5 bg-slate-950/85 rounded-sm"></div>
+                        </div>
+
+                        <!-- Info & Statistik -->
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="font-racing font-bold text-base sm:text-lg text-white truncate">${car.name}</span>
+                                ${isEquipped ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-500/25 text-sky-300 border border-sky-400/40">DIPAKAI</span>' : ''}
+                            </div>
+                            <div class="text-[11px] text-slate-400 mb-2">${car.tag}</div>
+
+                            <div class="grid grid-cols-3 gap-1.5 text-[9px]">
+                                <div>
+                                    <div class="text-slate-400">Speed ${car.stats.speed}%</div>
+                                    <div class="w-full h-1 bg-slate-800 rounded-full mt-0.5"><div class="h-full bg-sky-400 rounded-full" style="width:${car.stats.speed}%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="text-slate-400">Lincah ${car.stats.handling}%</div>
+                                    <div class="w-full h-1 bg-slate-800 rounded-full mt-0.5"><div class="h-full bg-emerald-400 rounded-full" style="width:${car.stats.handling}%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="text-slate-400">Nitro ${car.stats.nitro}%</div>
+                                    <div class="w-full h-1 bg-slate-800 rounded-full mt-0.5"><div class="h-full bg-amber-400 rounded-full" style="width:${car.stats.nitro}%"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Beli / Pakai -->
+                    <div class="flex-shrink-0">
+                        ${
+                            isEquipped
+                                ? `<button disabled class="px-3.5 py-2.5 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 font-racing font-bold text-xs uppercase cursor-default">Aktif ✓</button>`
+                                : isOwned
+                                ? `<button data-equip="${car.id}" class="equip-car-btn px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-racing font-bold text-xs uppercase shadow cursor-pointer transition">Pakai</button>`
+                                : `<button data-buy="${car.id}" class="buy-car-btn px-3.5 py-2.5 rounded-xl font-racing font-bold text-xs uppercase shadow transition flex flex-col items-center cursor-pointer ${
+                                      canAfford
+                                          ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950'
+                                          : 'bg-slate-800 text-slate-400 border border-slate-700 opacity-80'
+                                  }">
+                                      <span>Beli</span>
+                                      <span class="text-[11px]">🪙 ${car.price}</span>
+                                   </button>`
+                        }
+                    </div>
+                `;
+
+                listEl.appendChild(card);
+            });
+
+            // Pasang event listener tombol Pakai & Beli
+            document.querySelectorAll('.equip-car-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    equippedCarId = btn.dataset.equip;
+                    saveProgress();
+                    refreshHomeUI();
+                    renderShop();
+                    sound.playCoin();
+                    showShopToast('Mobil berhasil dipilih!', true);
+                });
+            });
+
+            document.querySelectorAll('.buy-car-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const carId = btn.dataset.buy;
+                    const car = CAR_MODELS.find(c => c.id === carId);
+                    if (!car) return;
+
+                    if (totalCoins >= car.price) {
+                        totalCoins -= car.price;
+                        ownedCars.push(car.id);
+                        equippedCarId = car.id;
+                        saveProgress();
+                        refreshHomeUI();
+                        renderShop();
+                        sound.playAnimalDodge();
+                        showShopToast(`Selamat! Kamu membeli & memakai ${car.name}!`, true);
+                    } else {
+                        const kurang = car.price - totalCoins;
+                        showShopToast(`Koin belum cukup! Butuh ${kurang} koin lagi.`, false);
+                    }
+                });
+            });
+        }
+
+        function openShop() {
+            renderShop();
+            shopModal.classList.remove('hidden');
+        }
+
+        function closeShop() {
+            shopModal.classList.add('hidden');
+            refreshHomeUI();
+        }
+
+        document.getElementById('openShopBtn').addEventListener('click', openShop);
+        document.getElementById('goToShopBtn').addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            gameState = 'START';
+            openShop();
+        });
+        document.getElementById('closeShopBtn').addEventListener('click', closeShop);
+        document.getElementById('backFromShopBtn').addEventListener('click', closeShop);
+
+        /**
+         * INPUT KEYBOARD & LAYAR SENTUH
+         */
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                keys.nitro = true;
+                if (gameState === 'PLAYING') e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.nitro = false;
+        });
+
+        // Helper binding tombol sentuh
+        function bindTouchButton(btnId, keyName) {
+            const btn = document.getElementById(btnId);
+            const activate = (e) => {
+                e.preventDefault();
+                keys[keyName] = true;
+                btn.classList.add('active');
+            };
+            const deactivate = (e) => {
+                e.preventDefault();
+                keys[keyName] = false;
+                btn.classList.remove('active');
+            };
+            btn.addEventListener('touchstart', activate, { passive: false });
+            btn.addEventListener('touchend', deactivate, { passive: false });
+            btn.addEventListener('touchcancel', deactivate, { passive: false });
+            btn.addEventListener('mousedown', activate);
+            btn.addEventListener('mouseup', deactivate);
+            btn.addEventListener('mouseleave', deactivate);
+        }
+
+        bindTouchButton('btnLeft', 'left');
+        bindTouchButton('btnRight', 'right');
+        bindTouchButton('btnNitro', 'nitro');
+
+        // Kontrol Geser (Drag/Swipe) langsung di kanvas untuk kemudahan di HP
+        let touchDragX = null;
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            touchDragX = e.touches[0].clientX;
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'PLAYING' || touchDragX === null) return;
+            const currentX = e.touches[0].clientX;
+            const deltaX = currentX - touchDragX;
+            player.x += deltaX * 1.15;
+            touchDragX = currentX;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            touchDragX = null;
+        });
+
+        // Tombol Mute
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            const isMuted = sound.toggleMute();
+            document.getElementById('muteIcon').textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        /**
+         * MULAI & RESET GAME
+         */
+        function startGame() {
+            const container = document.getElementById('gameContainer');
+            const logicalWidth = container.getBoundingClientRect().width;
+
+            selectedCarIndex = Math.max(0, CAR_MODELS.findIndex(c => c.id === equippedCarId));
+
+            score = 0;
+            sessionCoinsEarned = 0;
+            nearMissCount = 0;
+            health = 3;
+            invulnerableTimer = 0;
+            comboTimer = 0;
+            screenShake = 0;
+
+            trafficCars = [];
+            crossingCreatures = [];
+            pickups = [];
+            particles = [];
+            floatingTexts = [];
+            spawnTimer = 0.5;
+            creatureSpawnTimer = 3.5;
+            pickupTimer = 1.2;
+
+            player.x = logicalWidth / 2 - player.width / 2;
+            player.vx = 0;
+            player.tilt = 0;
+            player.nitro = 100;
+            player.isNitroActive = false;
+
+            hudCoins.textContent = totalCoins;
+            updateHealthUI();
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            jumpscareOverlay.classList.add('hidden');
+            hudLayer.classList.remove('hidden');
+
+            gameState = 'PLAYING';
+            sound.startEngine();
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('changeCarBtn').addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            hudLayer.classList.add('hidden');
+            refreshHomeUI();
+            startScreen.classList.remove('hidden');
+            gameState = 'START';
+        });
+
+        function updateHealthUI() {
+            healthIcons.textContent = '❤️'.repeat(Math.max(0, health)) + '🖤'.repeat(Math.max(0, 3 - health));
+        }
+
+        function showComboBanner(text) {
+            comboTitle.textContent = text;
+            comboBanner.style.opacity = '1';
+            comboTimer = 1.4;
+        }
+
+        function addFloatingText(x, y, text, color = '#fbbf24') {
+            floatingTexts.push({ x, y, text, color, life: 1.0 });
+        }
+
+        /**
+         * SPAWN KENDARAAN LALU LINTAS & ITEM
+         */
+        function spawnTraffic() {
+            const lane = Math.floor(Math.random() * laneCount);
+            const carW = player.width * (0.95 + Math.random() * 0.15);
+            const carH = carW * (1.75 + Math.random() * 0.35);
+            const laneCenter = roadMargin + lane * laneWidth + laneWidth / 2;
+            const x = laneCenter - carW / 2;
+
+            // Cegah spawn bertumpuk dengan mobil lain di atas layar
+            const tooClose = trafficCars.some(c => Math.abs(c.x - x) < carW && c.y < 140);
+            if (tooClose) return;
+
+            const style = TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)];
+            // Lajur kiri pada mode 4 lajur bisa berlawanan arah untuk tantangan ekstra
+            const isOncoming = laneCount === 4 && lane < 2 && Math.random() < 0.45;
+            const speedFactor = isOncoming ? (1.25 + Math.random() * 0.35) : (0.45 + Math.random() * 0.3);
+
+            trafficCars.push({
+                x,
+                y: -carH - 20,
+                width: carW,
+                height: carH,
+                speedFactor,
+                isOncoming,
+                style,
+                nearMissed: false
+            });
+        }
+
+        function spawnPickup() {
+            const lane = Math.floor(Math.random() * laneCount);
+            const laneCenter = roadMargin + lane * laneWidth + laneWidth / 2;
+            const type = Math.random() < 0.32 ? 'NITRO' : 'COIN';
+
+            pickups.push({
+                x: laneCenter,
+                y: -30,
+                radius: 14,
+                type,
+                pulse: 0
+            });
+        }
+
+        /**
+         * SPAWN HEWAN / MONSTER MENYEBERANG JALAN TIBA-TIBA
+         * (Godzilla, King Kong, Gajah, Monyet)
+         */
+        function spawnCrossingCreature() {
+            const container = document.getElementById('gameContainer');
+            const logicalWidth = container.getBoundingClientRect().width;
+            const spec = CROSSING_ANIMALS[Math.floor(Math.random() * CROSSING_ANIMALS.length)];
+            const fromLeft = Math.random() < 0.5;
+
+            // Muncul di bagian atas layar lalu melintas horizontal menyebrang jalan
+            const startX = fromLeft ? -spec.width - 10 : logicalWidth + 10;
+            const startY = -40;
+
+            crossingCreatures.push({
+                ...spec,
+                x: startX,
+                y: startY,
+                dir: fromLeft ? 1 : -1,
+                animTime: 0,
+                rewarded: false,
+                warningShown: true
+            });
+
+            showComboBanner(`⚠️ AWAS! ${spec.name.toUpperCase()} MENYEBERANG!`);
+        }
+
+        /**
+         * RENDER WAJAH JUMPSCARE FULL 1 LAYAR SAAT MENABRAK HEWAN
+         */
+        function renderJumpscareFace(animalType) {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            jumpscareCanvas.width = w;
+            jumpscareCanvas.height = h;
+            const jctx = jumpscareCanvas.getContext('2d');
+
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = Math.min(w, h) / 420;
+
+            // Latar belakang kilatan merah-hitam mencekam
+            const bgGrad = jctx.createRadialGradient(cx, cy, 30, cx, cy, Math.max(w, h) * 0.75);
+            bgGrad.addColorStop(0, '#991b1b');
+            bgGrad.addColorStop(0.55, '#450a0a');
+            bgGrad.addColorStop(1, '#000000');
+            jctx.fillStyle = bgGrad;
+            jctx.fillRect(0, 0, w, h);
+
+            jctx.save();
+            jctx.translate(cx, cy);
+            jctx.scale(scale, scale);
+
+            if (animalType === 'GODZILLA') {
+                // Kepala & Rahang Godzilla raksasa
+                jctx.fillStyle = '#064e3b';
+                jctx.beginPath();
+                jctx.moveTo(-160, -180);
+                jctx.lineTo(0, -230);
+                jctx.lineTo(160, -180);
+                jctx.lineTo(190, 60);
+                jctx.lineTo(120, 210);
+                jctx.lineTo(-120, 210);
+                jctx.lineTo(-190, 60);
+                jctx.closePath();
+                jctx.fill();
+
+                // Sirip punggung menyala biru-neon di belakang kepala
+                jctx.fillStyle = '#38bdf8';
+                [[-130, -190, -170, -260], [0, -210, 0, -295], [130, -190, 170, -260]].forEach(pts => {
+                    jctx.beginPath();
+                    jctx.moveTo(pts[0] - 25, pts[1]);
+                    jctx.lineTo(pts[2], pts[3]);
+                    jctx.lineTo(pts[0] + 25, pts[1]);
+                    jctx.fill();
+                });
+
+                // Mata menyala kuning-merah ganas
+                jctx.fillStyle = '#fef08a';
+                jctx.shadowColor = '#ef4444';
+                jctx.shadowBlur = 25;
+                jctx.beginPath();
+                jctx.ellipse(-75, -75, 34, 18, 0.25, 0, Math.PI * 2);
+                jctx.ellipse(75, -75, 34, 18, -0.25, 0, Math.PI * 2);
+                jctx.fill();
+                jctx.fillStyle = '#dc2626';
+                jctx.beginPath();
+                jctx.arc(-72, -75, 10, 0, Math.PI * 2);
+                jctx.arc(72, -75, 10, 0, Math.PI * 2);
+                jctx.fill();
+                jctx.shadowBlur = 0;
+
+                // Mulut menganga penuh taring tajam
+                jctx.fillStyle = '#450a0a';
+                jctx.beginPath();
+                jctx.ellipse(0, 85, 125, 105, 0, 0, Math.PI * 2);
+                jctx.fill();
+
+                jctx.fillStyle = '#f8fafc';
+                for (let i = -100; i <= 100; i += 28) {
+                    // Gigi atas
+                    jctx.beginPath();
+                    jctx.moveTo(i - 10, 0);
+                    jctx.lineTo(i, 42);
+                    jctx.lineTo(i + 10, 0);
+                    jctx.fill();
+                    // Gigi bawah
+                    jctx.beginPath();
+                    jctx.moveTo(i - 10, 175);
+                    jctx.lineTo(i, 130);
+                    jctx.lineTo(i + 10, 175);
+                    jctx.fill();
+                }
+            } else if (animalType === 'KINGKONG') {
+                // Kepala King Kong Gorilla Raksasa
+                jctx.fillStyle = '#1c1917';
+                jctx.beginPath();
+                jctx.arc(0, -20, 185, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Wajah bagian dalam
+                jctx.fillStyle = '#44403c';
+                jctx.beginPath();
+                jctx.ellipse(0, 20, 135, 145, 0, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Alis tebal marah & mata merah menyala
+                jctx.fillStyle = '#0c0a09';
+                jctx.fillRect(-115, -85, 230, 32);
+
+                jctx.fillStyle = '#ef4444';
+                jctx.shadowColor = '#ef4444';
+                jctx.shadowBlur = 25;
+                jctx.beginPath();
+                jctx.arc(-62, -55, 22, 0, Math.PI * 2);
+                jctx.arc(62, -55, 22, 0, Math.PI * 2);
+                jctx.fill();
+                jctx.shadowBlur = 0;
+
+                // Lubang hidung besar
+                jctx.fillStyle = '#0c0a09';
+                jctx.beginPath();
+                jctx.ellipse(-26, 5, 18, 12, -0.2, 0, Math.PI * 2);
+                jctx.ellipse(26, 5, 18, 12, 0.2, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Mulut mengaum & taring besar
+                jctx.fillStyle = '#7f1d1d';
+                jctx.beginPath();
+                jctx.ellipse(0, 95, 105, 72, 0, 0, Math.PI * 2);
+                jctx.fill();
+
+                jctx.fillStyle = '#fefce8';
+                // 4 Taring raksasa
+                [[-65, 35, -50, 82], [65, 35, 50, 82], [-65, 155, -50, 108], [65, 155, 50, 108]].forEach(t => {
+                    jctx.beginPath();
+                    jctx.moveTo(t[0] - 14, t[1]);
+                    jctx.lineTo(t[2], t[3]);
+                    jctx.lineTo(t[0] + 14, t[1]);
+                    jctx.fill();
+                });
+            } else if (animalType === 'GAJAH') {
+                // Telinga Lebar Gajah
+                jctx.fillStyle = '#475569';
+                jctx.beginPath();
+                jctx.ellipse(-165, -20, 95, 145, -0.2, 0, Math.PI * 2);
+                jctx.ellipse(165, -20, 95, 145, 0.2, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Kepala Gajah
+                jctx.fillStyle = '#64748b';
+                jctx.beginPath();
+                jctx.arc(0, -30, 145, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Mata melotot kaget/marah
+                jctx.fillStyle = '#ffffff';
+                jctx.beginPath();
+                jctx.arc(-68, -55, 26, 0, Math.PI * 2);
+                jctx.arc(68, -55, 26, 0, Math.PI * 2);
+                jctx.fill();
+                jctx.fillStyle = '#dc2626';
+                jctx.beginPath();
+                jctx.arc(-68, -55, 12, 0, Math.PI * 2);
+                jctx.arc(68, -55, 12, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Gading Gajah tajam ke depan
+                jctx.fillStyle = '#fef9c3';
+                jctx.beginPath();
+                jctx.moveTo(-75, 45);
+                jctx.quadraticCurveTo(-155, 120, -110, 195);
+                jctx.quadraticCurveTo(-90, 120, -45, 55);
+                jctx.fill();
+
+                jctx.beginPath();
+                jctx.moveTo(75, 45);
+                jctx.quadraticCurveTo(155, 120, 110, 195);
+                jctx.quadraticCurveTo(90, 120, 45, 55);
+                jctx.fill();
+
+                // Belalai terangkat ke depan layar
+                jctx.fillStyle = '#475569';
+                jctx.beginPath();
+                jctx.roundRect(-38, 10, 76, 185, 35);
+                jctx.fill();
+            } else {
+                // MONYET (Wajah Monyet Liar Close-up)
+                // Telinga bulat besar
+                jctx.fillStyle = '#92400e';
+                jctx.beginPath();
+                jctx.arc(-155, -20, 58, 0, Math.PI * 2);
+                jctx.arc(155, -20, 58, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Kepala berbulu cokelat
+                jctx.fillStyle = '#78350f';
+                jctx.beginPath();
+                jctx.arc(0, -15, 150, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Area wajah krem
+                jctx.fillStyle = '#fde68a';
+                jctx.beginPath();
+                jctx.ellipse(0, 25, 115, 105, 0, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Mata melotot besar
+                jctx.fillStyle = '#ffffff';
+                jctx.beginPath();
+                jctx.arc(-52, -35, 34, 0, Math.PI * 2);
+                jctx.arc(52, -35, 34, 0, Math.PI * 2);
+                jctx.fill();
+                jctx.fillStyle = '#dc2626';
+                jctx.beginPath();
+                jctx.arc(-52, -35, 15, 0, Math.PI * 2);
+                jctx.arc(52, -35, 15, 0, Math.PI * 2);
+                jctx.fill();
+
+                // Mulut teriak lebar
+                jctx.fillStyle = '#7f1d1d';
+                jctx.beginPath();
+                jctx.ellipse(0, 75, 78, 55, 0, 0, Math.PI * 2);
+                jctx.fill();
+
+                jctx.fillStyle = '#ffffff';
+                jctx.fillRect(-55, 25, 110, 16);
+                jctx.fillRect(-55, 105, 110, 16);
+            }
+
+            jctx.restore();
+        }
+
+        function triggerAnimalJumpscare(animal) {
+            gameState = 'JUMPSCARE';
+            sound.stopEngine();
+            sound.playJumpscareRoar(animal.type);
+
+            document.getElementById('jumpscareLabel').textContent = `AWAS! MENABRAK ${animal.name.toUpperCase()}!`;
+            renderJumpscareFace(animal.type);
+            jumpscareOverlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                jumpscareOverlay.classList.add('hidden');
+                triggerGameOver(`${animal.emoji} Kamu menabrak ${animal.name} yang sedang menyeberang!`, animal.emoji);
+            }, 1550);
+        }
+
+        /**
+         * EFEK PARTIKEL (KNALPOT, PERCIKAN, LEDAKAN)
+         */
+        function spawnParticles(x, y, count, color, speedScale = 1) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (40 + Math.random() * 160) * speedScale;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: 2.5 + Math.random() * 4.5,
+                    color,
+                    life: 0.4 + Math.random() * 0.45,
+                    maxLife: 0.85
+                });
+            }
+        }
+
+        /**
+         * LOGIKA UPDATE GAME
+         */
+        function update(dt) {
+            const container = document.getElementById('gameContainer');
+            const logicalWidth = container.getBoundingClientRect().width;
+            const logicalHeight = container.getBoundingClientRect().height;
+
+            if (screenShake > 0) {
+                screenShake = Math.max(0, screenShake - dt * 28);
+            }
+
+            // Kecepatan latar belakang saat di menu start
+            if (gameState !== 'PLAYING') {
+                roadOffset = (roadOffset + 260 * dt) % 80;
+                updateParticles(dt);
+                return;
+            }
+
+            const carSpec = CAR_MODELS[selectedCarIndex];
+            // Kecepatan meningkat seiring skor
+            const difficultyBoost = Math.min(340, score * 0.045);
+            let currentSpeed = carSpec.baseSpeed + difficultyBoost;
+
+            // Logika Nitro
+            if (keys.nitro && player.nitro > 4) {
+                player.isNitroActive = true;
+                player.nitro = Math.max(0, player.nitro - 38 * dt);
+                currentSpeed *= 1.48;
+            } else {
+                player.isNitroActive = false;
+                player.nitro = Math.min(100, player.nitro + 9 * dt);
+            }
+
+            // Update Suara Mesin & HUD
+            sound.updateEnginePitch((currentSpeed - 450) / 750, player.isNitroActive);
+            score += (currentSpeed * dt) * 0.085;
+            scoreDisplay.textContent = Math.floor(score);
+            hudCoins.textContent = totalCoins;
+
+            const kmh = Math.round((currentSpeed / 4.2));
+            speedDisplay.textContent = kmh;
+            nitroBar.style.width = `${Math.round(player.nitro)}%`;
+            nitroPercent.textContent = `${Math.round(player.nitro)}%`;
+
+            // Gerakan Jalan
+            roadOffset = (roadOffset + currentSpeed * dt) % 80;
+
+            // Gerakan Lateral Mobil Pemain
+            let targetVx = 0;
+            if (keys.left) targetVx -= carSpec.handling;
+            if (keys.right) targetVx += carSpec.handling;
+
+            player.vx += (targetVx - player.vx) * Math.min(1, dt * 14);
+            player.x += player.vx * dt;
+            player.tilt = (player.vx / carSpec.handling) * 0.16;
+
+            // Batas Pinggir Jalan
+            const minX = roadMargin + 4;
+            const maxX = logicalWidth - roadMargin - player.width - 4;
+            if (player.x < minX) {
+                player.x = minX;
+                player.vx = 0;
+            } else if (player.x > maxX) {
+                player.x = maxX;
+                player.vx = 0;
+            }
+
+            // Partikel Knalpot / Api Nitro
+            if (Math.random() < (player.isNitroActive ? 0.9 : 0.35)) {
+                particles.push({
+                    x: player.x + player.width * 0.3 + (Math.random() * player.width * 0.4),
+                    y: player.y + player.height - 2,
+                    vx: (Math.random() - 0.5) * 25,
+                    vy: 90 + Math.random() * 80,
+                    size: player.isNitroActive ? 5 : 3,
+                    color: player.isNitroActive ? '#38bdf8' : 'rgba(148, 163, 184, 0.5)',
+                    life: 0.25,
+                    maxLife: 0.25
+                });
+            }
+
+            // Timer Kebal Setelah Tabrakan
+            if (invulnerableTimer > 0) {
+                invulnerableTimer = Math.max(0, invulnerableTimer - dt);
+            }
+
+            // Timer Banner Kombo
+            if (comboTimer > 0) {
+                comboTimer -= dt;
+                if (comboTimer <= 0) comboBanner.style.opacity = '0';
+            }
+
+            // Spawn Musuh & Item
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnTraffic();
+                const minInterval = Math.max(0.38, 1.05 - score * 0.00012);
+                spawnTimer = minInterval + Math.random() * 0.45;
+            }
+
+            pickupTimer -= dt;
+            if (pickupTimer <= 0) {
+                spawnPickup();
+                pickupTimer = 1.6 + Math.random() * 1.4;
+            }
+
+            creatureSpawnTimer -= dt;
+            if (creatureSpawnTimer <= 0) {
+                spawnCrossingCreature();
+                creatureSpawnTimer = 6.5 + Math.random() * 4.5;
+            }
+
+            // Update Hewan / Monster yang Menyeberang Jalan
+            for (let i = crossingCreatures.length - 1; i >= 0; i--) {
+                const cr = crossingCreatures[i];
+                cr.animTime += dt * 10;
+                cr.x += cr.dir * cr.speed * dt;
+                cr.y += currentSpeed * 0.62 * dt;
+
+                // Cek Tabrakan dengan Hewan Menyeberang -> Langsung Jumpscare Full Layar!
+                const padX = 6;
+                const padY = 6;
+                const hitAnimal =
+                    player.x + padX < cr.x + cr.width - padX &&
+                    player.x + player.width - padX > cr.x + padX &&
+                    player.y + padY < cr.y + cr.height - padY &&
+                    player.y + player.height - padY > cr.y + padY;
+
+                if (hitAnimal) {
+                    triggerAnimalJumpscare(cr);
+                    return;
+                }
+
+                // Reward +15 Koin jika pemain berhasil melewati hewan tanpa menabrak
+                if (!cr.rewarded && cr.y > player.y + player.height) {
+                    cr.rewarded = true;
+                    totalCoins += 15;
+                    sessionCoinsEarned += 15;
+                    saveProgress();
+                    hudCoins.textContent = totalCoins;
+                    sound.playAnimalDodge();
+                    showComboBanner(`+15 KOIN! HINDARI ${cr.name.toUpperCase()}!`);
+                    addFloatingText(player.x + player.width / 2, player.y - 16, '+15 KOIN 🪙', '#34d399');
+                    spawnParticles(player.x + player.width / 2, player.y, 14, '#34d399', 0.9);
+                }
+
+                if (cr.y > logicalHeight + 120 || cr.x < -200 || cr.x > logicalWidth + 200) {
+                    crossingCreatures.splice(i, 1);
+                }
+            }
+
+            // Update Kendaraan Lalu Lintas & Cek Tabrakan / Near-Miss
+            for (let i = trafficCars.length - 1; i >= 0; i--) {
+                const car = trafficCars[i];
+                const relativeSpeed = car.isOncoming
+                    ? currentSpeed + 260
+                    : currentSpeed * (1 - car.speedFactor * 0.55);
+
+                car.y += relativeSpeed * dt;
+
+                // Cek Near-Miss (Menyalip tipis tanpa menabrak)
+                const dx = Math.abs((player.x + player.width / 2) - (car.x + car.width / 2));
+                const dy = Math.abs((player.y + player.height / 2) - (car.y + car.height / 2));
+                const safeDistX = (player.width + car.width) / 2;
+                const safeDistY = (player.height + car.height) / 2;
+
+                if (!car.nearMissed && car.y > player.y && dx < safeDistX + 26 && dx >= safeDistX - 6) {
+                    car.nearMissed = true;
+                    nearMissCount++;
+                    const bonus = 150;
+                    score += bonus;
+                    player.nitro = Math.min(100, player.nitro + 12);
+                    sound.playNearMiss();
+                    showComboBanner(`SALIP TIPIS! +${bonus}`);
+                    addFloatingText(player.x + player.width / 2, player.y - 10, `+${bonus}`, '#38bdf8');
+                    spawnParticles(
+                        player.x < car.x ? player.x + player.width : player.x,
+                        player.y + player.height * 0.4,
+                        8,
+                        '#fbbf24',
+                        0.7
+                    );
+                }
+
+                // Cek Tabrakan (AABB dengan toleransi hitbox 12%)
+                const padX = 5;
+                const padY = 6;
+                const hit =
+                    player.x + padX < car.x + car.width - padX &&
+                    player.x + player.width - padX > car.x + padX &&
+                    player.y + padY < car.y + car.height - padY &&
+                    player.y + player.height - padY > car.y + padY;
+
+                if (hit) {
+                    if (invulnerableTimer <= 0) {
+                        health--;
+                        updateHealthUI();
+                        screenShake = 14;
+                        sound.playCrash();
+                        spawnParticles(
+                            (player.x + car.x + car.width / 2) / 2,
+                            player.y + player.height / 2,
+                            28,
+                            '#f97316',
+                            1.4
+                        );
+                        trafficCars.splice(i, 1);
+
+                        if (health <= 0) {
+                            triggerGameOver('Mobilmu hancur setelah menabrak kendaraan lain!', '💥');
+                            return;
+                        } else {
+                            invulnerableTimer = 1.6;
+                            showComboBanner('AWAS! TAMENG BERKURANG');
+                        }
+                        continue;
+                    }
+                }
+
+                if (car.y > logicalHeight + 120) {
+                    trafficCars.splice(i, 1);
+                }
+            }
+
+            // Update Item Pickups (Koin & Nitro)
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const p = pickups[i];
+                p.y += currentSpeed * 0.85 * dt;
+                p.pulse += dt * 6;
+
+                const dist = Math.hypot(
+                    (player.x + player.width / 2) - p.x,
+                    (player.y + player.height / 2) - p.y
+                );
+
+                if (dist < player.width * 0.65 + p.radius) {
+                    if (p.type === 'COIN') {
+                        totalCoins += 1;
+                        sessionCoinsEarned += 1;
+                        saveProgress();
+                        hudCoins.textContent = totalCoins;
+                        score += 100;
+                        sound.playCoin();
+                        addFloatingText(p.x, p.y, '+1 KOIN (+100)', '#fbbf24');
+                        spawnParticles(p.x, p.y, 10, '#fde047', 0.8);
+                    } else {
+                        player.nitro = Math.min(100, player.nitro + 45);
+        function triggerGameOver(reasonText = 'Mobilmu hancur di jalan tol.', iconEmoji = '💥') {
+            gameState = 'GAMEOVER';
+            sound.stopEngine();
+
+            const finalIntScore = Math.floor(score);
+            const isNewRecord = finalIntScore > highScore;
+            if (isNewRecord) {
+                highScore = finalIntScore;
+            }
+            saveProgress();
+            refreshHomeUI();
+
+            document.getElementById('gameOverEmoji').textContent = iconEmoji;
+            document.getElementById('gameOverReason').textContent = reasonText;
+            document.getElementById('finalScore').textContent = finalIntScore;
+            document.getElementById('finalHighScore').textContent = highScore;
+            document.getElementById('finalCoins').textContent = `+${sessionCoinsEarned}`;
+            document.getElementById('finalTotalCoins').textContent = `🪙 ${totalCoins}`;
+
+            const badge = document.getElementById('newRecordBadge');
+            if (isNewRecord && finalIntScore > 0) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            hudLayer.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * RENDER VISUAL HEWAN MENYEBERANG DI KANVAS (TOP-DOWN / 2.5D)
+         */
+        function drawCrossingCreature(cr) {
+            ctx.save();
+            const cx = cr.x + cr.width / 2;
+            const cy = cr.y + cr.height / 2;
+            const stepBob = Math.sin(cr.animTime) * 3.5;
+
+            ctx.translate(cx, cy + stepBob);
+            if (cr.dir < 0) ctx.scale(-1, 1);
+
+            const hw = cr.width / 2;
+            const hh = cr.height / 2;
+
+            // Bayangan di aspal
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(0, hh * 0.4, hw * 0.9, hh * 0.65, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (cr.type === 'GODZILLA') {
+                // Ekor panjang Godzilla
+                ctx.fillStyle = '#065f46';
+                ctx.beginPath();
+                ctx.moveTo(-hw * 0.5, -6);
+                ctx.lineTo(-hw * 1.35, Math.sin(cr.animTime * 0.7) * 8);
+                ctx.lineTo(-hw * 0.5, 8);
+                ctx.fill();
+
+                // Tubuh bersisik hijau tua
+                ctx.fillStyle = '#047857';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, hw * 0.85, hh * 0.75, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Sirip punggung neon biru menyala
+                ctx.fillStyle = '#38bdf8';
+                for (let sx = -22; sx <= 14; sx += 12) {
+                    ctx.beginPath();
+                    ctx.moveTo(sx - 4, 0);
+                    ctx.lineTo(sx, -hh * 0.95);
+                    ctx.lineTo(sx + 4, 0);
+                    ctx.fill();
+                }
+
+                // Kepala & mata menyala
+                ctx.fillStyle = '#064e3b';
+                ctx.beginPath();
+                ctx.ellipse(hw * 0.75, -2, 16, 13, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(hw * 0.78, -7, 5, 4);
+            } else if (cr.type === 'KINGKONG') {
+                // Lengan kekar mengayun
+                const armSwing = Math.sin(cr.animTime) * 7;
+                ctx.fillStyle = '#1c1917';
+                ctx.beginPath();
+                ctx.roundRect(-10 + armSwing, -hh * 0.95, 22, hh * 1.9, 8);
+                ctx.fill();
+
+                // Tubuh gorilla besar
+                ctx.fillStyle = '#292524';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, hw * 0.8, hh * 0.75, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Punggung silverback
+                ctx.fillStyle = '#57534e';
+                ctx.beginPath();
+                ctx.ellipse(-4, 0, hw * 0.45, hh * 0.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kepala
+                ctx.fillStyle = '#1c1917';
+                ctx.beginPath();
+                ctx.arc(hw * 0.65, 0, 14, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (cr.type === 'GAJAH') {
+                // Tubuh Gajah abu-abu besar
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.ellipse(-4, 0, hw * 0.82, hh * 0.78, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Telinga lebar
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.ellipse(hw * 0.42, -hh * 0.68, 11, 14, 0.3, 0, Math.PI * 2);
+                ctx.ellipse(hw * 0.42, hh * 0.68, 11, 14, -0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Gading putih
+                ctx.fillStyle = '#fef9c3';
+                ctx.beginPath();
+                ctx.moveTo(hw * 0.7, -8);
+                ctx.lineTo(hw * 1.25, -13);
+                ctx.lineTo(hw * 0.7, -4);
+                ctx.moveTo(hw * 0.7, 8);
+                ctx.lineTo(hw * 1.25, 13);
+                ctx.lineTo(hw * 0.7, 4);
+                ctx.fill();
+
+                // Belalai
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 8;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(hw * 0.72, 0);
+                ctx.quadraticCurveTo(hw * 1.15, Math.sin(cr.animTime) * 6, hw * 1.25, 4);
+                ctx.stroke();
+            } else {
+                // MONYET lincah
+                // Ekor melengkung
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-hw * 0.6, 0);
+                ctx.quadraticCurveTo(-hw * 1.2, -16, -hw * 0.9, -24);
+                ctx.stroke();
+
+                // Tubuh cokelat
+                ctx.fillStyle = '#92400e';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, hw * 0.72, hh * 0.65, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Kepala
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.arc(hw * 0.58, 0, 11, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+
+            // Label Nama Hewan kecil di atas kepalanya agar jelas
+            ctx.save();
+            ctx.font = 'bold 11px "Chakra Petch", sans-serif';
+            ctx.fillStyle = '#fef08a';
+            ctx.textAlign = 'center';
+            ctx.fillText(`⚠️ ${cr.name}`, cx, cr.y - 6);
+            ctx.restore();
+        }
+
+        /**
+         * RENDER VISUAL KANVAS
+         */
+        function drawCar(x, y, w, h, colors, tilt = 0, isPlayer = false, isOncoming = false) {
+            ctx.save();
+            ctx.translate(x + w / 2, y + h / 2);
+            ctx.rotate(tilt);
+            if (isOncoming) ctx.rotate(Math.PI);
+
+            const hw = w / 2;
+            const hh = h / 2;
+
+            // Bayangan mobil
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.beginPath();
+            ctx.roundRect(-hw + 3, -hh + 5, w, h, 8);
+            ctx.fill();
+
+            // Roda (4 ban)
+            ctx.fillStyle = '#090d16';
+            const wheelW = 5;
+            const wheelH = h * 0.22;
+            ctx.fillRect(-hw - 2, -hh + h * 0.14, wheelW, wheelH);
+            ctx.fillRect(hw - 3, -hh + h * 0.14, wheelW, wheelH);
+            ctx.fillRect(-hw - 2, hh - h * 0.36, wheelW, wheelH);
+            ctx.fillRect(hw - 3, hh - h * 0.36, wheelW, wheelH);
+
+            // Bodi Utama Mobil
+            const bodyGrad = ctx.createLinearGradient(-hw, -hh, hw, hh);
+            bodyGrad.addColorStop(0, colors.primary);
+            bodyGrad.addColorStop(1, colors.secondary);
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.roundRect(-hw, -hh, w, h, 9);
+            ctx.fill();
+
+            // Garis Balap Tengah (khusus pemain)
+            if (isPlayer && colors.stripe) {
+                ctx.fillStyle = colors.stripe;
+                ctx.fillRect(-w * 0.12, -hh + 2, w * 0.08, h - 4);
+                ctx.fillRect(w * 0.04, -hh + 2, w * 0.08, h - 4);
+            }
+
+            // Kaca Depan & Belakang
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(-hw + 5, -hh + h * 0.22, w - 10, h * 0.2, 4);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.roundRect(-hw + 6, hh - h * 0.32, w - 12, h * 0.14, 3);
+            ctx.fill();
+
+            // Atap Kabin
+            ctx.fillStyle = colors.secondary;
+            ctx.beginPath();
+            ctx.roundRect(-hw + 6, -hh + h * 0.44, w - 12, h * 0.22, 4);
+            ctx.fill();
+
+            // Lampu Depan & Sorot Cahaya
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(-hw + 4, -hh + 1, 7, 3);
+            ctx.fillRect(hw - 11, -hh + 1, 7, 3);
+
+            if (isPlayer || isOncoming) {
+                const beamGrad = ctx.createLinearGradient(0, -hh, 0, -hh - 55);
+                beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+                beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.moveTo(-hw + 4, -hh);
+                ctx.lineTo(-hw - 12, -hh - 55);
+                ctx.lineTo(hw + 12, -hh - 55);
+                ctx.lineTo(hw - 4, -hh);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Lampu Rem Belakang
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-hw + 4, hh - 3, 8, 3);
+            ctx.fillRect(hw - 12, hh - 3, 8, 3);
+
+            // Efek Api Nitro di Knalpot Pemain
+            if (isPlayer && player.isNitroActive) {
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(-w * 0.25, hh);
+                ctx.lineTo(-w * 0.15, hh + 18 + Math.random() * 12);
+                ctx.lineTo(-w * 0.05, hh);
+                ctx.moveTo(w * 0.05, hh);
+                ctx.lineTo(w * 0.15, hh + 18 + Math.random() * 12);
+                ctx.lineTo(w * 0.25, hh);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function draw() {
+            const container = document.getElementById('gameContainer');
+            const logicalWidth = container.getBoundingClientRect().width;
+            const logicalHeight = container.getBoundingClientRect().height;
+
+            ctx.save();
+
+            // Efek Getar Layar saat Tabrakan
+            if (screenShake > 0) {
+                const dx = (Math.random() - 0.5) * screenShake;
+                const dy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(dx, dy);
+            }
+
+            // 1. Latar Bahu Jalan (Rumput / Zona Neon Gelap)
+            ctx.fillStyle = '#0b1320';
+            ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+            // Detail strip bahu jalan bergerak
+            ctx.fillStyle = '#111c2e';
+            for (let y = -80 + roadOffset; y < logicalHeight; y += 80) {
+                ctx.fillRect(0, y, roadMargin, 40);
+                ctx.fillRect(logicalWidth - roadMargin, y, roadMargin, 40);
+            }
+
+            // 2. Aspal Jalan Raya
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(roadMargin, 0, roadWidth, logicalHeight);
+
+            // Pembatas Jalan Merah-Putih (Rumble Strips)
+            const curbWidth = 7;
+            for (let y = -80 + roadOffset; y < logicalHeight; y += 40) {
+                const isRed = Math.floor((y - roadOffset + 80) / 40) % 2 === 0;
+                ctx.fillStyle = isRed ? '#ef4444' : '#f8fafc';
+                ctx.fillRect(roadMargin - curbWidth, y, curbWidth, 40);
+                ctx.fillRect(logicalWidth - roadMargin, y, curbWidth, 40);
+            }
+
+            // 3. Marka Lajur Jalan
+            for (let i = 1; i < laneCount; i++) {
+                const lineX = roadMargin + i * laneWidth;
+                // Garis tengah ganda berwarna kuning jika 4 lajur
+                if (laneCount === 4 && i === 2) {
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fillRect(lineX - 3, 0, 2, logicalHeight);
+                    ctx.fillRect(lineX + 1, 0, 2, logicalHeight);
+                } else {
+                    ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+                    for (let y = -80 + roadOffset; y < logicalHeight; y += 80) {
+                        ctx.fillRect(lineX - 2, y, 4, 42);
+                    }
+                }
+            }
+
+            // 4. Item Pickups (Koin & Nitro)
+            pickups.forEach(p => {
+                const scale = 1 + Math.sin(p.pulse) * 0.1;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.scale(scale, scale);
+
+                if (p.type === 'COIN') {
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fef08a';
+                    ctx.font = 'bold 13px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('$', 0, 1);
+                } else {
+                    ctx.fillStyle = '#0284c7';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.radius + 1, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 13px Inter';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('⚡', 0, 1);
+                }
+                ctx.restore();
+            });
+
+            // 5. Kendaraan Lalu Lintas
+            trafficCars.forEach(car => {
+                drawCar(
+                    car.x,
+                    car.y,
+                    car.width,
+                    car.height,
+                    { primary: car.style.body, secondary: car.style.roof },
+                    0,
+                    false,
+                    car.isOncoming
+                );
+            });
+
+            // 5b. Hewan / Monster yang Menyeberang Jalan
+            crossingCreatures.forEach(cr => {
+                drawCrossingCreature(cr);
+            });
+
+            // 6. Mobil Pemain (Berkedip saat invulnerable)
+            const showPlayer = invulnerableTimer <= 0 || Math.floor(invulnerableTimer * 14) % 2 === 0;
+            if (showPlayer) {
+                const carSpec = CAR_MODELS[selectedCarIndex];
+                drawCar(
+                    player.x,
+                    player.y,
+                    player.width,
+                    player.height,
+                    {
+                        primary: carSpec.primaryColor,
+                        secondary: carSpec.secondaryColor,
+                        stripe: carSpec.stripeColor
+                    },
+                    player.tilt,
+                    true,
+                    false
+                );
+            }
+
+            // 7. Partikel & Teks Melayang
+            particles.forEach(pt => {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            floatingTexts.forEach(ft => {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = 'bold 15px "Chakra Petch", sans-serif';
+                ctx.fillStyle = ft.color;
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+            });
+            ctx.globalAlpha = 1;
+
+            // Efek Garis Kecepatan di Pinggir Layar saat Nitro Aktif
+            if (gameState === 'PLAYING' && player.isNitroActive) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 6; i++) {
+                    const lx = i < 3 ? Math.random() * roadMargin : logicalWidth - Math.random() * roadMargin;
+                    const ly = Math.random() * logicalHeight;
+                    ctx.beginPath();
+                    ctx.moveTo(lx, ly);
+                    ctx.lineTo(lx, ly + 45);
+                    ctx.stroke();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * GAME LOOP UTAMA
+         */
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
